@@ -4,7 +4,7 @@ Reference implementation of the 3 numerical experiments in:
 
 > T. Diskin, Y. Beer, U. Okun, A. Wiesel, "CFARnet: Deep Learning for Target
 > Detection with Constant False Alarm Rate," *Signal Processing*, 2024.
-> ([paper PDF](./CFARnet_paper.pdf))
+> ([paper](https://www.sciencedirect.com/science/article/pii/S0165168424001622))
 
 CFARnet trains neural network detectors that satisfy a Constant False Alarm
 Rate (CFAR) constraint, by adding a Maximum Mean Discrepancy (MMD) penalty
