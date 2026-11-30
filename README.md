@@ -1,94 +1,137 @@
-# CFARnet
+# CFARnet: Deep Learning for Target Detection with Constant False Alarm Rate
 
-Reference implementation of the 3 numerical experiments in:
+Tzvi Diskin, Yiftach Beer, Uri Okun, [Ami Wiesel](https://www.cs.huji.ac.il/~amiw/)
 
-> T. Diskin, Y. Beer, U. Okun, A. Wiesel, "CFARnet: Deep Learning for Target
-> Detection with Constant False Alarm Rate," *Signal Processing*, 2024.
-> ([paper](https://www.sciencedirect.com/science/article/pii/S0165168424001622))
+The Hebrew University of Jerusalem · Independent researcher (U. Okun)
 
-CFARnet trains neural network detectors that satisfy a Constant False Alarm
-Rate (CFAR) constraint, by adding a Maximum Mean Discrepancy (MMD) penalty
-that matches detector-score distributions across nuisance-parameter values.
-It is compared against classical CFAR detectors (GLRT, Kelly, AMF, ...) and
-against an equivalent non-CFAR network (Bnet).
+**[Paper (arXiv)](https://arxiv.org/abs/2208.02474)** | **[Published version](https://doi.org/10.1016/j.sigpro.2024.109543)**
 
-## What's here
+Official implementation of *CFARnet: Deep learning for target detection with
+constant false alarm rate* (Signal Processing, vol. 223, 2024).
 
-Three experiments, each a self-contained directory with the same 3-script
-interface (`train.py` -> `evaluate.py` -> `plot.py`):
+<p align="center">
+  <img src="docs/static/teaser.png" width="800" alt="ROC, FPR at the same threshold and worst-case TPR in the locally correlated noise experiment">
+  <br><em>Locally correlated noise (Figure 2 of the arXiv version)</em>
+</p>
 
-- **`exp1_uncorrelated_noise/`** — target detection with unknown amplitude and
-  unknown noise scale, in i.i.d. non-Gaussian (outlier-contaminated) noise.
-  Baselines: Gaussian GLRT, GMM GLRT (EM-fitted). Reproduces **Fig. 1** /
-  **Table 1**.
-- **`exp2_correlated_noise/`** — known signal, unknown amplitude, in locally
-  correlated (AR(1)) Gaussian noise. Baseline: a heuristic "Adaptive"
-  covariance-plug-in matched filter. Reproduces **Fig. 2** / **Table 2**.
-- **`exp3_secondary_data/`** — known signal, unknown covariance estimated from
-  secondary noise-only data (classical adaptive radar detection). Baselines:
-  AMF, Kelly, and their diagonally-loaded variants (L-AMF, L-Kelly).
-  Reproduces **Fig. 3** / **Table 3** / **Table A.4**.
+## Abstract
 
-Every experiment trains two neural detectors with the identical architecture:
-**Bnet** (plain BCE classifier) and **CFARnet** (BCE + the CFAR/MMD penalty,
-see `common/mmd.py`).
+We consider the problem of target detection with a constant false alarm rate
+(CFAR). This constraint is crucial in many practical applications and is a
+standard requirement in classical composite hypothesis testing. In settings
+where classical approaches are computationally expensive or where only data
+samples are given, machine learning methodologies are advantageous. CFAR is
+less understood in these settings. To close this gap, we introduce a framework
+of CFAR constrained detectors. Theoretically, we prove that a CFAR constrained
+Bayes optimal detector is asymptotically equivalent to the classical
+generalized likelihood ratio test (GLRT). Practically, we develop a deep
+learning framework for fitting neural networks that approximate it. Experiments
+of target detection in different setting demonstrate that the proposed CFARnet
+allows a flexible tradeoff between CFAR and accuracy.
 
-`speed_benchmark.py` reproduces Table 1's SPEED column (inference time of
-Experiment 1's 4 detectors on a 10,000-sample test set).
+## The method in a few lines
 
-`common/` holds logic shared across all three experiments: the MMD loss and
-CFAR penalty, empirical ROC/CFAR/NP metrics, and shared plot styling.
+CFARnet is a plain classifier with one extra term in its loss. At every step,
+two noise-only batches are drawn at two values of the nuisance parameter, and
+the maximum mean discrepancy (MMD) between the highest detector scores of the
+two batches is penalized:
 
-## Setup
+```python
+import torch
+from src.mmd import MMDLoss, cfar_tail_penalty
 
-```bash
-pip install -r requirements.txt   # numpy, torch, matplotlib
+mmd = MMDLoss()
+p  = torch.sigmoid(net(x))            # labeled batch
+p1 = torch.sigmoid(net(x_noise_1))    # noise only, nuisance value 1
+p2 = torch.sigmoid(net(x_noise_2))    # noise only, nuisance value 2
+loss = torch.nn.functional.binary_cross_entropy(p, y) + lam * cfar_tail_penalty(p1, p2, mmd, tail_size)
 ```
 
-## Usage
+Bnet, the non-CFAR competitor, is the same network trained with `lam = 0`.
+
+## Installation
 
 ```bash
-python exp1_uncorrelated_noise/train.py       # trains Bnet + CFARnet, saves checkpoints
-python exp1_uncorrelated_noise/evaluate.py    # sweeps the nuisance parameter, saves results.npz
-python exp1_uncorrelated_noise/plot.py        # reproduces the figure + prints the table
+git clone https://github.com/wiesel-lab/cfarnet.git
+cd cfarnet
+pip install -r requirements.txt
 ```
 
-Same 3 commands for `exp2_correlated_noise/` and `exp3_secondary_data/`. Or
-run everything at once:
+Tested with Python 3.12 on macOS (smoke test). A GPU is used if available and
+is recommended for the paper-scale settings.
+
+## Reproducing the results
+
+Each of the three experiments is trained and evaluated once, followed by one
+script per figure and table:
 
 ```bash
-./run_all.sh          # paper-scale settings for all 3 experiments + speed benchmark
-./run_all.sh --quick  # fast smoke-test settings (seconds/minutes on CPU)
+python experiments/train.py    --experiment 1   # Bnet and CFARnet -> results/exp1/checkpoints/
+python experiments/evaluate.py --experiment 1   # every detector   -> results/exp1/results.npz
+# ... the same for --experiment 2 and --experiment 3, then:
 ```
 
-Figures land in `results/<experiment>/figures/`; tables print to stdout. All
-plotted numbers come from `results/<experiment>/results.npz`, so you can
-re-plot without re-training or re-evaluating.
+| Result in paper | Experiment | Command |
+|---|---|---|
+| Figure 1 (uncorrelated non-Gaussian noise) | 1 | `python experiments/figure1.py` |
+| Table 1, including inference time | 1 | `python experiments/table1.py` |
+| Figure 2 (locally correlated noise) | 2 | `python experiments/figure2.py` |
+| Table 2 | 2 | `python experiments/table2.py` |
+| Figure 3 (secondary data) | 3 | `python experiments/figure3.py` |
+| Table 3 | 3 | `python experiments/table3.py` |
+| Table A.4 (TPR per covariance draw) | 3 | `python experiments/table_a4.py` |
 
-### `--quick` vs. full-scale
+Or run everything with `bash experiments/run_all.sh`. Outputs are written to
+`results/`. All scripts use fixed random seeds. The tables report the numbers
+behind the check marks of the paper: partial AUC (FPR ≤ 0.1), the CFAR gap
+(difference in FPR at the same threshold across nuisance values) and the
+worst-case TPR at FPR ≤ 0.001.
 
-Every `train.py`/`evaluate.py`/`plot.py` accepts `--quick`. Full mode uses the
-paper's settings (Appendix A.6): large networks, 50k-150k SGD iterations per
-training stage, and 100k-200k-sample test sets per nuisance-parameter value —
-built for a GPU, and can take hours on CPU. `--quick` swaps in tiny networks,
-~100 iterations, and small test sets so the full pipeline can be verified in
-under a minute; its output won't visually match the paper's figures.
+The default settings are the full-scale ones of the original release (50k-150k
+iterations per network, 100k-200k test samples per nuisance value) and take
+hours without a GPU. To
+check that the pipeline runs, add `--quick` to any command, or run
+`bash experiments/run_all.sh --quick` (under a minute on a CPU). Quick outputs
+go to `results/quick/`; their curves are not meaningful.
 
-Each experiment's `config.py` auto-selects GPU (`torch.cuda.is_available()`)
-when present.
+## Data
 
-## Implementation notes
+All data is synthetic and generated by the scripts. See
+[data/README.md](data/README.md).
 
-- **Experiment 1 uses a 5-network ensemble** for both Bnet and CFARnet
-  (independent MLPs, logits averaged before the sigmoid), matching Appendix
-  A.6.1.
-- **Table entries are the underlying numbers**, not the paper's qualitative
-  check/cross marks: partial AUC (FPR ≤ 0.1), the CFAR gap (|FPR difference|
-  at matched threshold across nuisance values), and worst-case TPR at
-  FPR ≤ 0.001.
-- **ROC curves are computed via sorting + `searchsorted`** (O(n log n))
-  rather than a dense threshold-comparison matrix, making full paper-scale
-  evaluation (100k+ samples × 10k thresholds) practical without a GPU.
-- Not included: a real-hyperspectral-image experiment and a few additional
-  baseline/architecture variants explored during development that are not
-  part of the paper's numerical-experiments section.
+## Repository structure
+
+```
+src/
+  mmd.py                     MMD loss and the CFAR penalty
+  roc.py                     empirical ROC, CFAR gap and worst-case TPR
+  exp1_uncorrelated_noise/   per experiment: configuration, data generation,
+  exp2_correlated_noise/     classical baselines (Gaussian and GMM GLRT,
+  exp3_secondary_data/       adaptive matched filter, AMF, Kelly) and networks
+experiments/                 one script per stage and per result in the paper
+data/                        data description
+docs/                        project page (served via GitHub Pages)
+```
+
+## Citation
+
+If you find this work useful, please cite:
+
+```bibtex
+@article{diskin2024cfarnet,
+  title   = {{CFARnet}: Deep learning for target detection with constant false alarm rate},
+  author  = {Diskin, Tzvi and Beer, Yiftach and Okun, Uri and Wiesel, Ami},
+  journal = {Signal Processing},
+  volume  = {223},
+  pages   = {109543},
+  year    = {2024},
+  doi     = {10.1016/j.sigpro.2024.109543}
+}
+```
+
+## License
+
+This project is released under the MIT License. See [LICENSE](LICENSE).
+
+*The code was written by Tzvi Diskin. This repository follows the original code
+release at [tzvid/CFARnet](https://github.com/tzvid/CFARnet).*

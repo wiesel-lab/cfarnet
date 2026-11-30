@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFARnet: Deep Learning for Target Detection with Constant False Alarm Rate</title>
+<meta name="description" content="CFARnet: neural target detectors with a constant false alarm rate, trained with an MMD penalty.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<script>
+  window.MathJax = {
+    tex: { inlineMath: [['\\(', '\\)']], displayMath: [['$$', '$$']] },
+    svg: { fontCache: 'global' },
+    options: { renderActions: { addMenu: [] } }
+  };
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+<style>
+  :root {
+    --ink: #1a1f2b;
+    --muted: #5b6472;
+    --paper: #ffffff;
+    --wash: #f5f6f8;
+    --accent: #1d4ed8;      /* link/button color — change to your lab color */
+    --rule: #e3e6ea;
+    --maxw: 780px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    line-height: 1.65;
+    font-size: 17px;
+  }
+  .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 24px; }
+
+  header { padding: 120px 0 96px; text-align: center; }
+  h1 {
+    font-family: "Source Serif 4", Georgia, serif;
+    font-weight: 600;
+    font-size: clamp(1.8rem, 4.5vw, 2.6rem);
+    line-height: 1.2;
+    margin-bottom: 18px;
+  }
+  .authors { font-size: 1.05rem; margin-bottom: 6px; }
+  .authors a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule); }
+  .authors a:hover { border-color: var(--accent); color: var(--accent); }
+  .affil { color: var(--muted); font-size: 0.95rem; margin-bottom: 4px; }
+  .venue { color: var(--muted); font-size: 0.95rem; font-style: italic; }
+
+  .links { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 24px; }
+  .links a {
+    display: inline-block;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: #fff;
+    text-decoration: none;
+    font-size: 0.92rem;
+    font-weight: 500;
+  }
+  .links a:hover { background: var(--accent); }
+
+  figure.teaser { margin: 30px 0 0; text-align: center; }
+  figure.teaser img { max-width: 100%; border-radius: 8px; }
+  figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 10px; }
+
+  section { padding: 56px 0 96px; border-top: 1px solid var(--rule); }
+  h2 {
+    font-family: "Source Serif 4", Georgia, serif;
+    font-weight: 600;
+    font-size: 1.45rem;
+    margin-bottom: 14px;
+  }
+  section p + p { margin-top: 14px; }
+  section figure.teaser { margin: 24px 0 4px; }
+  section figure.teaser + p { margin-top: 24px; }
+
+  .abstract { background: var(--wash); border-radius: 10px; padding: 24px 28px; margin: 6px 0; }
+
+  pre.bibtex {
+    background: var(--wash);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 20px 22px;
+    overflow-x: auto;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.82rem;
+    line-height: 1.55;
+  }
+
+  footer { padding: 30px 0 48px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.9rem; text-align: center; }
+  footer a { color: var(--muted); }
+
+  @media (max-width: 600px) {
+    header { padding: 56px 0 56px; }
+    section { padding: 34px 0 56px; }
+    .abstract { padding: 18px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <h1>CFARnet: Deep Learning for Target Detection with Constant False Alarm Rate</h1>
+  <p class="authors">
+    Tzvi Diskin<sup>1</sup>,
+    Yiftach Beer<sup>1</sup>,
+    Uri Okun<sup>2</sup>,
+    <a href="https://www.cs.huji.ac.il/~amiw/">Ami Wiesel</a><sup>1</sup>
+  </p>
+  <p class="affil"><sup>1</sup>The Hebrew University of Jerusalem &nbsp; <sup>2</sup>Independent researcher</p>
+  <p class="venue">Signal Processing, vol. 223, 2024</p>
+
+  <nav class="links">
+    <a href="https://arxiv.org/abs/2208.02474">Paper</a>
+    <a href="https://github.com/wiesel-lab/cfarnet">Code</a>
+    <a href="https://doi.org/10.1016/j.sigpro.2024.109543">Published version</a>
+  </nav>
+
+  <figure class="teaser">
+    <img src="static/teaser.png" alt="ROC, FPR at the same threshold and TPR under an FPR constraint for three detectors">
+    <figcaption>Detection in locally correlated noise (Figure 2 of the arXiv version). Left: ROC. Middle: FPR at the same threshold for two noise correlations; a CFAR detector lies on the dashed diagonal. Right: TPR under a worst-case FPR constraint.</figcaption>
+  </figure>
+</header>
+
+<section class="wrap">
+  <h2>Abstract</h2>
+  <div class="abstract">
+    <p>We consider the problem of target detection with a constant false alarm rate
+    (CFAR). This constraint is crucial in many practical applications and is a
+    standard requirement in classical composite hypothesis testing. In settings
+    where classical approaches are computationally expensive or where only data
+    samples are given, machine learning methodologies are advantageous. CFAR is
+    less understood in these settings. To close this gap, we introduce a framework
+    of CFAR constrained detectors. Theoretically, we prove that a CFAR constrained
+    Bayes optimal detector is asymptotically equivalent to the classical
+    generalized likelihood ratio test (GLRT). Practically, we develop a deep
+    learning framework for fitting neural networks that approximate it. Experiments
+    of target detection in different setting demonstrate that the proposed CFARnet
+    allows a flexible tradeoff between CFAR and accuracy.</p>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Method</h2>
+  <p>Classical target detectors are designed so that their false alarm rate does
+  not depend on the unknown noise parameters, so that one threshold fits all
+  noise conditions. A neural network trained as a plain classifier (Bnet) is
+  accurate and fast but does not have this property: its false alarm rate
+  changes with the noise.</p>
+  <p>CFARnet adds one term to the classification loss. At every training step
+  we draw two noise-only batches at two values of the nuisance parameter and
+  penalize the maximum mean discrepancy (MMD) between the distributions of the
+  detector on the two batches:</p>
+  $$\min_{T}\; \frac{1}{KM}\sum_{k,m} L\left(T(x^{(k,m)}),\, y^{(k)}\right) + \lambda\, \hat{R}(T).$$
+  <p>Only the highest scores of each batch enter the penalty, because the
+  false alarm rates of interest are low. We prove that the optimal CFAR
+  constrained Bayes detector is asymptotically equivalent to the generalized
+  likelihood ratio test (GLRT).</p>
+</section>
+
+<section class="wrap">
+  <h2>Results</h2>
+  <p>We compare CFARnet to classical detectors and to Bnet, the same network
+  without the CFAR penalty, in three settings: non-Gaussian noise of unknown
+  scale, locally correlated noise of unknown correlation, and noise of unknown
+  covariance with secondary data. In the first, CFARnet approaches the
+  performance of the GLRT of the true noise model at a much lower computational
+  cost. In all three, CFARnet is close to CFAR whereas Bnet is not, at a minor
+  decrease in ROC accuracy.</p>
+</section>
+
+<section class="wrap">
+  <h2>Citation</h2>
+<pre class="bibtex">@article{diskin2024cfarnet,
+  title   = {{CFARnet}: Deep learning for target detection with constant false alarm rate},
+  author  = {Diskin, Tzvi and Beer, Yiftach and Okun, Uri and Wiesel, Ami},
+  journal = {Signal Processing},
+  volume  = {223},
+  pages   = {109543},
+  year    = {2024},
+  doi     = {10.1016/j.sigpro.2024.109543}
+}</pre>
+</section>
+
+<footer class="wrap">
+  <p><a href="https://www.cs.huji.ac.il/~amiw/">Wiesel Lab</a> · The Hebrew University of Jerusalem</p>
+</footer>
+
+</body>
+</html>
